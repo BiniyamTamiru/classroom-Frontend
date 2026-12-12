@@ -38,6 +38,7 @@ const SubjectEdit = () => {
         pagination: { currentPage: 1, pageSize: 100 },
         meta: { query: { limit: 100 } },
     });
+
     const { mutateAsync } = useUpdate<Subject, HttpError, SubjectInput>();
     const subject = subjectQuery.query.data?.data?.subjectWithDepartment;
     const [name, setName] = useState("");

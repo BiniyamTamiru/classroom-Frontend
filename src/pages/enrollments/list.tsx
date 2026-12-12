@@ -109,26 +109,34 @@ const EnrollmentList = () => {
                 },
                 {
                     id: "actions",
-                    header: () => <p className="column-title">Actions</p>,
+                    size: 240,
+                    minSize: 240,
+                    header: () => (
+                        <p className="column-title text-center">Actions</p>
+                    ),
                     enableSorting: false,
                     cell: ({ row }) => (
-                        <div className="flex items-center gap-1">
+                        <div className="flex items-center justify-center gap-2 whitespace-nowrap">
                             <ShowButton
                                 resource="enrollments"
                                 recordItemId={row.original.id}
                                 variant="ghost"
-                                size="icon"
+                                size="sm"
+                                className="shrink-0 whitespace-nowrap"
                                 aria-label={`View enrollment for ${row.original.student.name}`}
                             />
+
                             {isAdmin && (
                                 <>
                                     <EditButton
                                         resource="enrollments"
                                         recordItemId={row.original.id}
                                         variant="ghost"
-                                        size="icon"
+                                        size="sm"
+                                        className="shrink-0 whitespace-nowrap"
                                         aria-label={`Edit enrollment for ${row.original.student.name}`}
                                     />
+
                                     <EnrollmentDeleteAction
                                         enrollment={row.original}
                                         compact
@@ -137,7 +145,6 @@ const EnrollmentList = () => {
                             )}
                         </div>
                     ),
-                    size: 145,
                 },
             ],
             [isAdmin],

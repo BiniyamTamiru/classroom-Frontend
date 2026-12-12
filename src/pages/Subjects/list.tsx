@@ -105,25 +105,35 @@ const SubjectsList = () => {
                 },
                 {
                     id: "actions",
-                    size: 150,
-                    header: () => <p className="column-title">Actions</p>,
+                    size: 220,
+                    minSize: 220,
+                    header: () => (
+                        <p className="column-title text-center">Actions</p>
+                    ),
                     cell: ({ row }) => (
-                        <div className="flex items-center gap-1">
+                        <div className="flex items-center justify-center gap-2 whitespace-nowrap">
                             <ShowButton
                                 resource="subjects"
                                 recordItemId={row.original.id}
                                 variant="ghost"
-                                size="icon"
+                                size="sm"
+                                className="shrink-0 whitespace-nowrap"
                                 aria-label={`View ${row.original.name}`}
                             />
+
                             <EditButton
                                 resource="subjects"
                                 recordItemId={row.original.id}
                                 variant="ghost"
-                                size="icon"
+                                size="sm"
+                                className="shrink-0 whitespace-nowrap"
                                 aria-label={`Edit ${row.original.name}`}
                             />
-                            <SubjectDeleteAction subject={row.original} compact />
+
+                            <SubjectDeleteAction
+                                subject={row.original}
+                                compact
+                            />
                         </div>
                     ),
                 },

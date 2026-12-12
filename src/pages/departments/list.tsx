@@ -72,24 +72,31 @@ const DepartmentsList = () => {
                 },
                 {
                     id: "actions",
-                    size: 210,
-                    header: () => <span>Actions</span>,
+                    size: 220,
+                    minSize: 220,
+                    header: () => (
+                        <span className="block text-center">Actions</span>
+                    ),
                     cell: ({ row }) => (
-                        <div className="flex items-center gap-1">
+                        <div className="flex items-center justify-center gap-2 whitespace-nowrap">
                             <ShowButton
                                 resource="departments"
                                 recordItemId={row.original.id}
                                 variant="ghost"
-                                size="icon"
+                                size="sm"
+                                className="shrink-0 whitespace-nowrap"
                                 aria-label={`View ${row.original.name}`}
                             />
+
                             <EditButton
                                 resource="departments"
                                 recordItemId={row.original.id}
                                 variant="ghost"
-                                size="icon"
+                                size="sm"
+                                className="shrink-0 whitespace-nowrap"
                                 aria-label={`Edit ${row.original.name}`}
                             />
+
                             <DepartmentDeleteAction
                                 department={row.original}
                                 compact
@@ -147,6 +154,8 @@ const DepartmentsList = () => {
                     type="search"
                     placeholder="Search by department name or code..."
                     className="pl-10"
+
+
                     value={inputValue}
                     onChange={(event) => {
                         setInputValue(event.target.value);
