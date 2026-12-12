@@ -1,5 +1,4 @@
-
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ElementType } from "react";
 import { Link } from "react-router";
 import { useCustom, type HttpError } from "@refinedev/core";
 import {
@@ -9,14 +8,12 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  CircleUserRound,
   Clock3,
   GraduationCap,
   LoaderCircle,
   Mail,
   Search,
   Users,
-  type LucideIcon,
 } from "lucide-react";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -25,12 +22,18 @@ import { Input } from "@/components/ui/input";
 import { BACKEND_BASE_URL } from "@/components/constant";
 import type { HomeIdentity } from "@/components/home/home-navigation";
 
+// --------------------------------------------------
+// TYPES
+// --------------------------------------------------
+
+type DashboardRole = "student" | "teacher";
+
 type Profile = {
   id: string;
   name: string;
   email: string;
   image: string | null;
-  role: "student" | "teacher";
+  role: DashboardRole;
   createdAt: string;
 };
 
@@ -38,17 +41,26 @@ type SubjectInfo = {
   id: number;
   name: string;
   code: string;
-  department: { id: number; name: string };
-  classes: Array<{ id: number; name: string; status: string }>;
+  department: {
+    id: number;
+    name: string;
+  };
+  classes: Array<{
+    id: number;
+    name: string;
+    status: string;
+  }>;
 };
 
 type StudentDashboardData = {
   profile: Profile;
+
   statistics: {
     totalEnrolledClasses: number;
     totalSubjects: number;
     activeEnrollments: number;
   };
+
   classes: Array<{
     id: number;
     name: string;
@@ -58,11 +70,18 @@ type StudentDashboardData = {
       id: number;
       name: string;
       code: string;
-      department: { id: number; name: string };
+      department: {
+        id: number;
+        name: string;
+      };
     };
-    teacher: { name: string } | null;
+    teacher: {
+      name: string;
+    } | null;
   }>;
+
   subjects: SubjectInfo[];
+
   recentActivity: Array<{
     id: number;
     classId: number;
@@ -75,12 +94,14 @@ type StudentDashboardData = {
 
 type TeacherDashboardData = {
   profile: Profile;
+
   statistics: {
     totalTeachingClasses: number;
     totalEnrolledStudents: number;
     totalSubjects: number;
     activeClasses: number;
   };
+
   classes: Array<{
     id: number;
     name: string;
@@ -92,14 +113,21 @@ type TeacherDashboardData = {
     departmentName: string;
     enrolledStudents: number;
   }>;
+
   subjects: SubjectInfo[];
+
   students: {
     data: Array<{
       studentId: string;
       studentName: string;
       studentEmail: string;
-      classes: Array<{ id: number; name: string; enrolledAt: string }>;
+      classes: Array<{
+        id: number;
+        name: string;
+        enrolledAt: string;
+      }>;
     }>;
+
     pagination: {
       page: number;
       limit: number;
@@ -107,6 +135,7 @@ type TeacherDashboardData = {
       totalPages: number;
     };
   };
+
   recentActivity: Array<{
     id: number;
     studentName: string;
@@ -116,16 +145,44 @@ type TeacherDashboardData = {
   }>;
 };
 
-type DashboardRole = "student" | "teacher";
 type DashboardData = StudentDashboardData | TeacherDashboardData;
 
 type DashboardResponse = {
   data: DashboardData;
 };
 
-const isTeacherData = (
-    data: DashboardData
-): data is TeacherDashboardData => "students" in data;
+type StatItem = {
+  label: string;
+  value: number;
+  icon: ElementType;
+  tone: string;
+};
+
+// --------------------------------------------------
+// HELPER FUNCTIONS
+// --------------------------------------------------
+
+function isTeacherData(data: DashboardData): data is TeacherDashboardData {
+  return "students" in data;
+}
+
+function formatDate(value: string | Date): string {
+  const date = value instanceof Date ? value : new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "Date unavailable";
+  }
+
+  return new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(date);
+}
+
+// --------------------------------------------------
+// MAIN DASHBOARD
+// --------------------------------------------------
 
 export function DashboardContent({
                                    role,
@@ -134,23 +191,25 @@ export function DashboardContent({
   role: DashboardRole;
   identity?: HomeIdentity;
 }) {
+  const [searchValue, setSearchValue] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [searchValue, setSearchValue] = useState("");
 
+  // Debounce student search
   useEffect(() => {
-    const timer = window.setTimeout(
-        () => setSearch(searchValue.trim()),
-        250
-    );
+    const timer = window.setTimeout(() => {
+      setSearch(searchValue.trim());
+    }, 300);
 
     return () => window.clearTimeout(timer);
   }, [searchValue]);
 
+  // Reset pagination when search changes
   useEffect(() => {
     setPage(1);
   }, [search]);
 
+  // Fetch dashboard
   const dashboardQuery = useCustom<
       DashboardResponse,
       HttpError,
@@ -162,35 +221,42 @@ export function DashboardContent({
   >({
     url: `${BACKEND_BASE_URL}/dashboard/${role}`,
     method: "get",
+
     config: {
       query:
           role === "teacher"
-              ? { page, limit: 8, search }
+              ? {
+                page,
+                limit: 8,
+                search,
+              }
               : {},
     },
+
     queryOptions: {
       retry: 1,
+      refetchOnWindowFocus: false,
     },
   });
 
-  const data = dashboardQuery.result.data?.data;
+  const query = dashboardQuery.query;
 
-  if (dashboardQuery.query.isError) {
+  const data = query.data?.data?.data;
+
+  // Error state
+  if (query.isError) {
     return (
         <section className="mx-auto w-full max-w-6xl rounded-2xl border border-destructive/30 bg-destructive/5 p-8 text-center">
-          <p className="font-semibold">
-            We couldn&apos;t load your dashboard
-          </p>
+          <h2 className="font-semibold">We couldn't load your dashboard</h2>
 
           <p className="mt-2 text-sm text-muted-foreground">
-            {dashboardQuery.query.error?.message ??
-                "Unable to load your dashboard."}
+            {query.error?.message ?? "Unable to load your dashboard."}
           </p>
 
           <Button
               className="mt-5"
               variant="outline"
-              onClick={() => void dashboardQuery.query.refetch()}
+              onClick={() => void query.refetch()}
           >
             Try again
           </Button>
@@ -198,7 +264,8 @@ export function DashboardContent({
     );
   }
 
-  if (dashboardQuery.query.isLoading || !data) {
+  // Loading state
+  if (query.isLoading || !data) {
     return <DashboardSkeleton />;
   }
 
@@ -206,62 +273,66 @@ export function DashboardContent({
   const studentData = isTeacherData(data) ? undefined : data;
 
   const profile = data.profile;
-  const firstName =
-      profile.name.trim().split(/\s+/)[0] || profile.name;
 
-  const stats = isTeacherData(data)
-      ? [
-        {
-          label: "Teaching classes",
-          value: data.statistics.totalTeachingClasses,
-          icon: GraduationCap,
-          tone: "text-blue-600 bg-blue-500/10",
-        },
-        {
-          label: "Enrolled students",
-          value: data.statistics.totalEnrolledStudents,
-          icon: Users,
-          tone: "text-violet-600 bg-violet-500/10",
-        },
-        {
-          label: "Subjects taught",
-          value: data.statistics.totalSubjects,
-          icon: BookOpen,
-          tone: "text-emerald-600 bg-emerald-500/10",
-        },
-        {
-          label: "Active classes",
-          value: data.statistics.activeClasses,
-          icon: CheckCircle2,
-          tone: "text-amber-600 bg-amber-500/10",
-        },
-      ]
-      : [
-        {
-          label: "Enrolled classes",
-          value: data.statistics.totalEnrolledClasses,
-          icon: GraduationCap,
-          tone: "text-blue-600 bg-blue-500/10",
-        },
-        {
-          label: "Subjects",
-          value: data.statistics.totalSubjects,
-          icon: BookOpen,
-          tone: "text-violet-600 bg-violet-500/10",
-        },
-        {
-          label: "Active enrollments",
-          value: data.statistics.activeEnrollments,
-          icon: CheckCircle2,
-          tone: "text-emerald-600 bg-emerald-500/10",
-        },
-      ];
+  const firstName = profile.name.trim().split(/\s+/)[0] || profile.name;
+
+  // Dashboard statistics
+  let stats: StatItem[] = [];
+
+  if (teacherData) {
+    stats = [
+      {
+        label: "Teaching classes",
+        value: teacherData.statistics.totalTeachingClasses,
+        icon: GraduationCap,
+        tone: "text-blue-600 bg-blue-500/10",
+      },
+      {
+        label: "Enrolled students",
+        value: teacherData.statistics.totalEnrolledStudents,
+        icon: Users,
+        tone: "text-violet-600 bg-violet-500/10",
+      },
+      {
+        label: "Subjects taught",
+        value: teacherData.statistics.totalSubjects,
+        icon: BookOpen,
+        tone: "text-emerald-600 bg-emerald-500/10",
+      },
+      {
+        label: "Active classes",
+        value: teacherData.statistics.activeClasses,
+        icon: CheckCircle2,
+        tone: "text-amber-600 bg-amber-500/10",
+      },
+    ];
+  } else if (studentData) {
+    stats = [
+      {
+        label: "Enrolled classes",
+        value: studentData.statistics.totalEnrolledClasses,
+        icon: GraduationCap,
+        tone: "text-blue-600 bg-blue-500/10",
+      },
+      {
+        label: "Subjects",
+        value: studentData.statistics.totalSubjects,
+        icon: BookOpen,
+        tone: "text-violet-600 bg-violet-500/10",
+      },
+      {
+        label: "Active enrollments",
+        value: studentData.statistics.activeEnrollments,
+        icon: CheckCircle2,
+        tone: "text-emerald-600 bg-emerald-500/10",
+      },
+    ];
+  }
 
   return (
-      <div
-          id="overview"
-          className="mx-auto w-full max-w-6xl space-y-8 pb-12"
-      >
+      <div id="overview" className="mx-auto w-full max-w-6xl space-y-8 pb-12">
+        {/* WELCOME SECTION */}
+
         <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-950 via-indigo-950 to-blue-900 px-6 py-8 text-white shadow-lg sm:px-9 sm:py-10">
           <div className="pointer-events-none absolute -right-16 -top-32 size-80 rounded-full border border-white/10" />
 
@@ -270,9 +341,7 @@ export function DashboardContent({
           <div className="relative flex flex-col gap-7 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-sm font-medium text-blue-100/80">
-                {role === "student"
-                    ? "Student workspace"
-                    : "Teacher workspace"}
+                {role === "student" ? "Student workspace" : "Teacher workspace"}
               </p>
 
               <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">
@@ -306,17 +375,19 @@ export function DashboardContent({
           </div>
         </section>
 
+        {/* STATISTICS */}
+
         <section
             className={`grid gap-4 ${
-                stats.length === 4
-                    ? "sm:grid-cols-2 xl:grid-cols-4"
-                    : "sm:grid-cols-3"
+                stats.length === 4 ? "sm:grid-cols-2 xl:grid-cols-4" : "sm:grid-cols-3"
             }`}
         >
           {stats.map((stat) => (
               <StatCard key={stat.label} {...stat} />
           ))}
         </section>
+
+        {/* ROLE BASED CONTENT */}
 
         {studentData ? (
             <StudentSections data={studentData} profile={profile} />
@@ -334,6 +405,10 @@ export function DashboardContent({
   );
 }
 
+// --------------------------------------------------
+// STUDENT DASHBOARD
+// --------------------------------------------------
+
 function StudentSections({
                            data,
                            profile,
@@ -343,195 +418,12 @@ function StudentSections({
 }) {
   return (
       <>
+        {/* ENROLLED CLASSES */}
+
         <section id="classes" className="space-y-4">
           <SectionHeading
               title="My classes"
-              description="Your current classroom community."
-              actionLabel="Explore classes"
-              actionHref="/classes"
-          />
-
-          {data.classes.length ? (
-              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                {data.classes.map((classItem) => (
-                    <article
-                        key={classItem.id}
-                        className="group rounded-2xl border bg-card p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                  <span className="flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                    <GraduationCap className="size-5" />
-                  </span>
-
-                        <StatusBadge status={classItem.status} />
-                      </div>
-
-                      <h3 className="mt-4 text-lg font-semibold">
-                        {classItem.name}
-                      </h3>
-
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        {classItem.subject.name} · {classItem.subject.code}
-                      </p>
-
-                      <p className="mt-3 text-sm text-muted-foreground">
-                        {classItem.teacher?.name
-                            ? `Teacher: ${classItem.teacher.name}`
-                            : classItem.subject.department.name}
-                      </p>
-
-                      <Button asChild variant="outline" className="mt-5 w-full">
-                        <Link to={`/classes/show/${classItem.id}`}>
-                          View class
-                          <ArrowUpRight className="ml-2 size-4" />
-                        </Link>
-                      </Button>
-                    </article>
-                ))}
-              </div>
-          ) : (
-              <EmptyState
-                  title="No classes yet"
-                  detail="When you enroll in a class, it will appear here."
-              />
-          )}
-        </section>
-
-        <div className="grid gap-6 lg:grid-cols-2">
-          <section
-              id="subjects"
-              className="rounded-2xl border bg-card p-5 shadow-sm sm:p-6"
-          >
-            <SectionHeading
-                title="My subjects"
-                description="Subjects connected to your classes."
-                actionLabel="Browse subjects"
-                actionHref="/subjects"
-            />
-
-            {data.subjects.length ? (
-                <div className="mt-5 divide-y">
-                  {data.subjects.map((subject) => (
-                      <div
-                          key={subject.id}
-                          className="flex items-start gap-3 py-4 first:pt-0 last:pb-0"
-                      >
-                  <span className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl bg-violet-500/10 text-violet-600">
-                    <BookOpen className="size-5" />
-                  </span>
-
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="font-medium">{subject.name}</p>
-                            <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium">
-                        {subject.code}
-                      </span>
-                          </div>
-
-                          <p className="mt-1 text-sm text-muted-foreground">
-                            {subject.department.name}
-                          </p>
-
-                          <p className="mt-2 text-xs text-muted-foreground">
-                            Related classes:
-                          </p>
-
-                          <div className="mt-1 flex flex-wrap gap-2">
-                            {subject.classes.map((classItem) => (
-                                <Link
-                                    key={classItem.id}
-                                    to={`/classes/show/${classItem.id}`}
-                                    className="text-xs font-medium text-primary underline-offset-4 hover:underline"
-                                >
-                                  {classItem.name}
-                                </Link>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-                  ))}
-                </div>
-            ) : (
-                <EmptyState
-                    title="No subjects yet"
-                    detail="Subjects appear here when you are enrolled in a class."
-                />
-            )}
-          </section>
-
-          <section
-              id="activity"
-              className="rounded-2xl border bg-card p-5 shadow-sm sm:p-6"
-          >
-            <SectionHeading
-                title="Recent enrollment activity"
-                description="Your latest class enrollments."
-            />
-
-            {data.recentActivity.length ? (
-                <div className="mt-5 space-y-4">
-                  {data.recentActivity.map((item) => (
-                      <div key={item.id} className="flex items-start gap-3">
-                  <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-                    <Clock3 className="size-4" />
-                  </span>
-
-                        <div className="min-w-0 flex-1">
-                          <Link
-                              to={`/classes/show/${item.classId}`}
-                              className="font-medium text-primary underline-offset-4 hover:underline"
-                          >
-                            {item.className}
-                          </Link>
-
-                          <p className="mt-0.5 text-sm text-muted-foreground">
-                            {item.subjectName} · {item.subjectCode}
-                          </p>
-
-                          <p className="mt-1 text-xs text-muted-foreground">
-                            {formatDate(item.enrolledAt)}
-                          </p>
-                        </div>
-                      </div>
-                  ))}
-                </div>
-            ) : (
-                <EmptyState
-                    title="No recent activity"
-                    detail="Your enrollment history will show here."
-                />
-            )}
-          </section>
-        </div>
-
-        <ProfileAndActions profile={profile} role="student" />
-      </>
-  );
-}
-
-function TeacherSections({
-                           data,
-                           profile,
-                           searchValue,
-                           onSearchChange,
-                           page,
-                           onPageChange,
-                         }: {
-  data: TeacherDashboardData;
-  profile: Profile;
-  searchValue: string;
-  onSearchChange: (value: string) => void;
-  page: number;
-  onPageChange: (value: number) => void;
-}) {
-  return (
-      <>
-        <section id="classes" className="space-y-4">
-          <SectionHeading
-              title="My classes"
-              description="Assigned classrooms, subjects, and current enrollment."
-              actionLabel="Browse classes"
-              actionHref="/classes"
+              description="Your enrolled classrooms and subjects."
           />
 
           {data.classes.length ? (
@@ -549,9 +441,168 @@ function TeacherSections({
                         <StatusBadge status={classItem.status} />
                       </div>
 
-                      <h3 className="mt-4 text-lg font-semibold">
-                        {classItem.name}
-                      </h3>
+                      <h3 className="mt-4 text-lg font-semibold">{classItem.name}</h3>
+
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        {classItem.subject.name} · {classItem.subject.code}
+                      </p>
+
+                      <p className="mt-3 text-sm text-muted-foreground">
+                        {classItem.subject.department.name}
+                      </p>
+
+                      <div className="mt-4 border-t pt-4 text-sm">
+                        <p className="text-muted-foreground">Teacher</p>
+
+                        <p className="mt-1 font-medium">
+                          {classItem.teacher?.name ?? "Not assigned"}
+                        </p>
+                      </div>
+
+                      <div className="mt-3 text-xs text-muted-foreground">
+                        Enrolled: {formatDate(classItem.enrolledAt)}
+                      </div>
+
+                      <Button asChild variant="outline" className="mt-4 w-full">
+                        <Link to={`/classes/show/${classItem.id}`}>
+                          View class
+                          <ArrowUpRight className="ml-2 size-4" />
+                        </Link>
+                      </Button>
+                    </article>
+                ))}
+              </div>
+          ) : (
+              <EmptyState
+                  title="No enrolled classes"
+                  detail="Your enrolled classes will appear here."
+              />
+          )}
+        </section>
+
+        {/* STUDENT SUBJECTS */}
+
+        <section
+            id="subjects"
+            className="rounded-2xl border bg-card p-5 shadow-sm sm:p-6"
+        >
+          <SectionHeading
+              title="My subjects"
+              description="Subjects connected to your enrolled classes."
+          />
+
+          {data.subjects.length ? (
+              <div className="mt-5 divide-y">
+                {data.subjects.map((subject) => (
+                    <SubjectRow key={subject.id} subject={subject} />
+                ))}
+              </div>
+          ) : (
+              <EmptyState
+                  title="No subjects assigned"
+                  detail="Subjects connected to your classes will appear here."
+              />
+          )}
+        </section>
+
+        {/* RECENT ACTIVITY */}
+
+        <section
+            id="activity"
+            className="rounded-2xl border bg-card p-5 shadow-sm sm:p-6"
+        >
+          <SectionHeading
+              title="Recent enrollment activity"
+              description="Your latest classroom enrollment activities."
+          />
+
+          {data.recentActivity.length ? (
+              <div className="mt-5 space-y-4">
+                {data.recentActivity.map((item) => (
+                    <div key={item.id} className="flex items-start gap-3">
+                <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                  <Clock3 className="size-4" />
+                </span>
+
+                      <div className="min-w-0 flex-1">
+                        <Link
+                            to={`/classes/show/${item.classId}`}
+                            className="font-medium hover:text-primary"
+                        >
+                          {item.className}
+                        </Link>
+
+                        <p className="mt-0.5 text-sm text-muted-foreground">
+                          {item.subjectName} · {item.subjectCode}
+                        </p>
+
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {formatDate(item.enrolledAt)}
+                        </p>
+                      </div>
+                    </div>
+                ))}
+              </div>
+          ) : (
+              <EmptyState
+                  title="No recent activity"
+                  detail="Your enrollment activity will appear here."
+              />
+          )}
+        </section>
+
+        <ProfileSummary profile={profile} />
+      </>
+  );
+}
+
+// --------------------------------------------------
+// TEACHER DASHBOARD
+// --------------------------------------------------
+
+function TeacherSections({
+                           data,
+                           profile,
+                           searchValue,
+                           onSearchChange,
+                           page,
+                           onPageChange,
+                         }: {
+  data: TeacherDashboardData;
+  profile: Profile;
+  searchValue: string;
+  onSearchChange: (value: string) => void;
+  page: number;
+  onPageChange: (value: number) => void;
+}) {
+  const totalPages = Math.max(data.students.pagination.totalPages, 1);
+
+  return (
+      <>
+        {/* TEACHER CLASSES */}
+
+        <section id="classes" className="space-y-4">
+          <SectionHeading
+              title="My classes"
+              description="Assigned classrooms, subjects, and current enrollment."
+          />
+
+          {data.classes.length ? (
+              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                {data.classes.map((classItem) => (
+                    <article
+                        key={classItem.id}
+                        className="rounded-2xl border bg-card p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                  <span className="flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                    <GraduationCap className="size-5" />
+                  </span>
+
+                        <StatusBadge status={classItem.status} />
+                      </div>
+
+                      <h3 className="mt-4 text-lg font-semibold">{classItem.name}</h3>
 
                       <p className="mt-1 text-sm text-muted-foreground">
                         {classItem.subjectName} · {classItem.subjectCode}
@@ -572,11 +623,7 @@ function TeacherSections({
                   </span>
                       </div>
 
-                      <Button
-                          asChild
-                          variant="outline"
-                          className="mt-4 w-full"
-                      >
+                      <Button asChild variant="outline" className="mt-4 w-full">
                         <Link to={`/classes/show/${classItem.id}`}>
                           View class
                           <ArrowUpRight className="ml-2 size-4" />
@@ -593,15 +640,15 @@ function TeacherSections({
           )}
         </section>
 
-        <section
-            id="students"
-            className="rounded-2xl border bg-card shadow-sm"
-        >
+        {/* TEACHER STUDENTS */}
+
+        <section id="students" className="rounded-2xl border bg-card shadow-sm">
           <div className="flex flex-col gap-4 border-b p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
             <div>
               <h2 className="text-lg font-semibold tracking-tight">
                 My students
               </h2>
+
               <p className="mt-1 text-sm text-muted-foreground">
                 Students enrolled in your classes.
               </p>
@@ -627,6 +674,7 @@ function TeacherSections({
                     <thead className="bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground">
                     <tr>
                       <th className="px-5 py-3 font-medium">Student</th>
+
                       <th className="px-5 py-3 font-medium">
                         Related classes and enrollment dates
                       </th>
@@ -640,9 +688,8 @@ function TeacherSections({
                             className="transition-colors hover:bg-muted/30"
                         >
                           <td className="px-5 py-4">
-                            <p className="font-medium">
-                              {student.studentName}
-                            </p>
+                            <p className="font-medium">{student.studentName}</p>
+
                             <p className="mt-0.5 text-xs text-muted-foreground">
                               {student.studentEmail}
                             </p>
@@ -675,6 +722,8 @@ function TeacherSections({
                   </table>
                 </div>
 
+                {/* PAGINATION */}
+
                 <div className="flex flex-col gap-3 border-t px-5 py-4 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
               <span>
                 {data.students.pagination.total} unique student
@@ -693,19 +742,13 @@ function TeacherSections({
                     </Button>
 
                     <span>
-                  Page {page} of{" "}
-                      {Math.max(
-                          data.students.pagination.totalPages,
-                          1
-                      )}
+                  Page {page} of {totalPages}
                 </span>
 
                     <Button
                         size="sm"
                         variant="outline"
-                        disabled={
-                            page >= data.students.pagination.totalPages
-                        }
+                        disabled={page >= totalPages}
                         onClick={() => onPageChange(page + 1)}
                     >
                       Next
@@ -718,9 +761,7 @@ function TeacherSections({
               <div className="p-6">
                 <EmptyState
                     title={
-                      searchValue
-                          ? "No matching students"
-                          : "No students enrolled"
+                      searchValue ? "No matching students" : "No students enrolled"
                     }
                     detail={
                       searchValue
@@ -732,6 +773,8 @@ function TeacherSections({
           )}
         </section>
 
+        {/* SUBJECTS AND ACTIVITY */}
+
         <div className="grid gap-6 lg:grid-cols-2">
           <section
               id="subjects"
@@ -740,50 +783,12 @@ function TeacherSections({
             <SectionHeading
                 title="My subjects"
                 description="Subjects connected to your classes."
-                actionLabel="Browse subjects"
-                actionHref="/subjects"
             />
 
             {data.subjects.length ? (
                 <div className="mt-5 divide-y">
                   {data.subjects.map((subject) => (
-                      <div
-                          key={subject.id}
-                          className="flex items-start gap-3 py-4 first:pt-0 last:pb-0"
-                      >
-                  <span className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl bg-violet-500/10 text-violet-600">
-                    <BookOpen className="size-5" />
-                  </span>
-
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="font-medium">{subject.name}</p>
-                            <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium">
-                        {subject.code}
-                      </span>
-                          </div>
-
-                          <p className="mt-1 text-sm text-muted-foreground">
-                            {subject.department.name}
-                          </p>
-
-                          <p className="mt-2 text-xs text-muted-foreground">
-                            Related classes:
-                          </p>
-
-                          <div className="mt-1 flex flex-wrap gap-2">
-                            {subject.classes.map((classItem) => (
-                                <Link
-                                    key={classItem.id}
-                                    to={`/classes/show/${classItem.id}`}
-                                    className="text-xs font-medium text-primary underline-offset-4 hover:underline"
-                                >
-                                  {classItem.name}
-                                </Link>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
+                      <SubjectRow key={subject.id} subject={subject} />
                   ))}
                 </div>
             ) : (
@@ -801,8 +806,6 @@ function TeacherSections({
             <SectionHeading
                 title="Recent enrollment activity"
                 description="Latest enrollments in your classrooms."
-                actionLabel="View enrollments"
-                actionHref="/enrollments"
             />
 
             {data.recentActivity.length ? (
@@ -815,9 +818,14 @@ function TeacherSections({
 
                         <div className="min-w-0 flex-1">
                           <p className="font-medium">{item.studentName}</p>
-                          <p className="mt-0.5 text-sm text-muted-foreground">
+
+                          <Link
+                              to={`/classes/show/${item.classId}`}
+                              className="mt-0.5 block text-sm text-muted-foreground hover:text-primary"
+                          >
                             {item.className}
-                          </p>
+                          </Link>
+
                           <p className="mt-1 text-xs text-muted-foreground">
                             {formatDate(item.enrolledAt)}
                           </p>
@@ -834,174 +842,123 @@ function TeacherSections({
           </section>
         </div>
 
-        <ProfileAndActions profile={profile} role="teacher" />
+        <ProfileSummary profile={profile} />
       </>
   );
 }
 
-function ProfileAndActions({
-                             profile,
-                             role,
-                           }: {
-  profile: Profile;
-  role: DashboardRole;
-}) {
-  const actions = [
-    {
-      label:
-          role === "student" ? "Explore classes" : "View my classes",
-      href: role === "student" ? "/classes" : "#classes",
-      icon: GraduationCap,
-    },
-    {
-      label:
-          role === "student" ? "View my enrollments" : "View my students",
-      href: role === "student" ? "/enrollments" : "#students",
-      icon: Users,
-    },
-    {
-      label: "View my subjects",
-      href: "#subjects",
-      icon: BookOpen,
-    },
-    ...(role === "teacher"
-        ? [
-          {
-            label: "View enrollments",
-            href: "/enrollments",
-            icon: CheckCircle2,
-          },
-        ]
-        : []),
-    {
-      label: "View profile",
-      href: "#profile",
-      icon: CircleUserRound,
-    },
-  ];
+// --------------------------------------------------
+// SUBJECT ROW (shared by student and teacher)
+// --------------------------------------------------
 
+function SubjectRow({ subject }: { subject: SubjectInfo }) {
   return (
-      <div className="grid gap-6 lg:grid-cols-[1fr_1.2fr]">
-        <section
-            id="profile"
-            className="rounded-2xl border bg-card p-5 shadow-sm sm:p-6"
-        >
-          <h2 className="text-lg font-semibold tracking-tight">
-            Profile summary
-          </h2>
+      <div className="flex items-start gap-3 py-4 first:pt-0 last:pb-0">
+      <span className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl bg-violet-500/10 text-violet-600">
+        <BookOpen className="size-5" />
+      </span>
 
-          <div className="mt-5 flex items-center gap-4">
-            <ProfileAvatar
-                name={profile.name}
-                image={profile.image}
-                className="size-14"
-            />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="font-medium">{subject.name}</p>
 
-            <div className="min-w-0">
-              <p className="truncate font-semibold">{profile.name}</p>
-              <p className="truncate text-sm text-muted-foreground">
-                {profile.email}
-              </p>
-            </div>
+            <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium">
+            {subject.code}
+          </span>
           </div>
-
-          <div className="mt-5 space-y-3 border-t pt-4 text-sm">
-            <div className="flex justify-between gap-3">
-              <span className="text-muted-foreground">Role</span>
-              <span className="font-medium capitalize">
-              {profile.role}
-            </span>
-            </div>
-
-            <div className="flex justify-between gap-3">
-            <span className="text-muted-foreground">
-              Account created
-            </span>
-              <span className="font-medium">
-              {formatDate(profile.createdAt)}
-            </span>
-            </div>
-          </div>
-        </section>
-
-        <section className="rounded-2xl border bg-card p-5 shadow-sm sm:p-6">
-          <h2 className="text-lg font-semibold tracking-tight">
-            Quick actions
-          </h2>
 
           <p className="mt-1 text-sm text-muted-foreground">
-            Jump back into your academic workspace.
+            {subject.department.name}
           </p>
 
-          <div className="mt-5 grid gap-3 sm:grid-cols-2">
-            {actions.map(({ label, href, icon: Icon }) => (
-                <Button
-                    key={label}
-                    asChild
-                    variant="outline"
-                    className="h-auto justify-between gap-3 py-3 text-left"
-                >
-                  <Link to={href}>
-                <span className="flex items-center gap-3">
-                  <Icon className="size-4 shrink-0 text-primary" />
-                  <span>{label}</span>
-                </span>
+          <p className="mt-2 text-xs text-muted-foreground">Related classes:</p>
 
-                    <ArrowUpRight className="size-4 shrink-0 text-muted-foreground" />
-                  </Link>
-                </Button>
+          <div className="mt-1 flex flex-wrap gap-2">
+            {subject.classes.map((classItem) => (
+                <Link
+                    key={classItem.id}
+                    to={`/classes/show/${classItem.id}`}
+                    className="text-xs font-medium text-primary underline-offset-4 hover:underline"
+                >
+                  {classItem.name}
+                </Link>
             ))}
           </div>
-        </section>
+        </div>
       </div>
   );
 }
+
+// --------------------------------------------------
+// PROFILE SUMMARY (Quick actions removed)
+// --------------------------------------------------
+
+function ProfileSummary({ profile }: { profile: Profile }) {
+  return (
+      <section
+          id="profile"
+          className="rounded-2xl border bg-card p-5 shadow-sm sm:p-6"
+      >
+        <h2 className="text-lg font-semibold tracking-tight">Profile summary</h2>
+
+        <div className="mt-5 flex items-center gap-4">
+          <ProfileAvatar
+              name={profile.name}
+              image={profile.image}
+              className="size-14"
+          />
+
+          <div className="min-w-0">
+            <p className="truncate font-semibold">{profile.name}</p>
+
+            <p className="truncate text-sm text-muted-foreground">
+              {profile.email}
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-5 space-y-3 border-t pt-4 text-sm">
+          <div className="flex justify-between gap-3">
+            <span className="text-muted-foreground">Role</span>
+
+            <span className="font-medium capitalize">{profile.role}</span>
+          </div>
+
+          <div className="flex justify-between gap-3">
+            <span className="text-muted-foreground">Account created</span>
+
+            <span className="font-medium">{formatDate(profile.createdAt)}</span>
+          </div>
+        </div>
+      </section>
+  );
+}
+
+// --------------------------------------------------
+// SECTION HEADING
+// --------------------------------------------------
 
 function SectionHeading({
                           title,
                           description,
-                          actionLabel,
-                          actionHref,
                         }: {
   title: string;
   description: string;
-  actionLabel?: string;
-  actionHref?: string;
 }) {
   return (
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-semibold tracking-tight">
-            {title}
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {description}
-          </p>
-        </div>
+      <div>
+        <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
 
-        {actionLabel && actionHref && (
-            <Button asChild variant="ghost" size="sm">
-              <Link to={actionHref}>
-                {actionLabel}
-                <ArrowUpRight className="ml-1 size-4" />
-              </Link>
-            </Button>
-        )}
+        <p className="mt-1 text-sm text-muted-foreground">{description}</p>
       </div>
   );
 }
 
-function StatCard({
-                    label,
-                    value,
-                    icon: Icon,
-                    tone,
-                  }: {
-  label: string;
-  value: number;
-  icon: LucideIcon;
-  tone: string;
-}) {
+// --------------------------------------------------
+// STATISTICS CARD
+// --------------------------------------------------
+
+function StatCard({ label, value, icon: Icon, tone }: StatItem) {
   return (
       <article className="rounded-2xl border bg-card p-5 shadow-sm transition hover:shadow-md">
         <div className="flex items-center justify-between">
@@ -1023,8 +980,12 @@ function StatCard({
   );
 }
 
+// --------------------------------------------------
+// STATUS BADGE
+// --------------------------------------------------
+
 function StatusBadge({ status }: { status: string }) {
-  const isActive = status === "active";
+  const isActive = status.toLowerCase() === "active";
 
   return (
       <span
@@ -1039,13 +1000,11 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
-function EmptyState({
-                      title,
-                      detail,
-                    }: {
-  title: string;
-  detail: string;
-}) {
+// --------------------------------------------------
+// EMPTY STATE
+// --------------------------------------------------
+
+function EmptyState({ title, detail }: { title: string; detail: string }) {
   return (
       <div className="rounded-xl border border-dashed px-5 py-9 text-center">
       <span className="mx-auto flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground">
@@ -1054,12 +1013,14 @@ function EmptyState({
 
         <p className="mt-3 font-medium">{title}</p>
 
-        <p className="mt-1 text-sm text-muted-foreground">
-          {detail}
-        </p>
+        <p className="mt-1 text-sm text-muted-foreground">{detail}</p>
       </div>
   );
 }
+
+// --------------------------------------------------
+// PROFILE AVATAR
+// --------------------------------------------------
 
 function ProfileAvatar({
                          name,
@@ -1081,13 +1042,18 @@ function ProfileAvatar({
       <Avatar className={className}>
         <AvatarImage
             src={image ?? undefined}
-            alt=""
+            alt={name}
             referrerPolicy="no-referrer"
         />
+
         <AvatarFallback>{initials || "U"}</AvatarFallback>
       </Avatar>
   );
 }
+
+// --------------------------------------------------
+// DASHBOARD LOADING SKELETON
+// --------------------------------------------------
 
 function DashboardSkeleton() {
   return (
@@ -1097,7 +1063,8 @@ function DashboardSkeleton() {
       >
         <div className="h-52 rounded-3xl bg-muted" />
 
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-3 xl:grid-cols-4">
+          <div className="h-28 rounded-2xl bg-muted" />
           <div className="h-28 rounded-2xl bg-muted" />
           <div className="h-28 rounded-2xl bg-muted" />
           <div className="h-28 rounded-2xl bg-muted" />
@@ -1115,18 +1082,4 @@ function DashboardSkeleton() {
         </div>
       </div>
   );
-}
-
-function formatDate(value: string | Date) {
-  const date = value instanceof Date ? value : new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return "Date unavailable";
-  }
-
-  return new Intl.DateTimeFormat(undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }).format(date);
 }
